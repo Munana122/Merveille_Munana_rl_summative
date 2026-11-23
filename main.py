@@ -92,6 +92,9 @@ def cmd_play(a):
             path = a.replay if a.episodes == 1 else a.replay.replace(".html", f"_ep{ep + 1}.html")
             print(f"3D replay written to {export_threejs_replay(env.history, path, f'TaxMate replay - {desc}')}")
     print(f"Mean return over {a.episodes} episode(s): {np.mean(totals):+.1f}")
+    if render and not a.no_hold and env._renderer is not None:
+        print("GUI is holding the final frame - press any key or close the window to exit.")
+        env._renderer.hold()
     env.close()
 
 
@@ -157,8 +160,9 @@ def build_parser():
     pl.add_argument("--episodes", type=int, default=1)
     pl.add_argument("--seed", type=int, default=2027)
     pl.add_argument("--profile", choices=["default", "hard"], default="default")
-    pl.add_argument("--fps", type=int, default=3, help="weeks per second in the GUI")
+    pl.add_argument("--fps", type=int, default=2, help="weeks per second in the GUI")
     pl.add_argument("--no-render", action="store_true", help="terminal only")
+    pl.add_argument("--no-hold", action="store_true", help="close the GUI as soon as the episode ends")
     pl.add_argument("--replay", default="assets/replay.html", help="three.js replay output ('' to skip)")
     pl.set_defaults(func=cmd_play)
 

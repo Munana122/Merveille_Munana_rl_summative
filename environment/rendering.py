@@ -154,7 +154,7 @@ class PygameRenderer:
         # ---- shop + chat (centre)
         mid = pg.Rect(24, 228, 640, 300)
         self._panel(mid, "Agent action this week")
-        self._draw_shop(mid.x + 30, mid.y + 70, snap)
+        self._draw_shop(mid.x + 30, mid.y + 40, snap)
         bubble = pg.Rect(mid.x + 270, mid.y + 50, 350, 200)
         pg.draw.rect(s, (240, 244, 252), bubble, border_radius=14)
         pg.draw.rect(s, acolor, (bubble.x, bubble.y, 8, bubble.h), border_top_left_radius=14,
@@ -216,7 +216,7 @@ class PygameRenderer:
             zero_y = gy + gh - gh * (0 - lo) / (hi - lo)
             pg.draw.line(s, BORDER, (gx, zero_y), (gx + gw, zero_y), 1)
             pg.draw.lines(s, (66, 133, 244), False, pts, 2)
-        self._text("cumulative reward", (gx + 6, gy + 4), self.f_small, MUTED)
+        self._text("cumulative reward", (gx + gw - 120, gy + 4), self.f_small, MUTED)
         if self.paused:
             self._text("PAUSED (space)", (self.W - 160, self.H - 16), self.f_small, (219, 68, 55))
 
@@ -251,13 +251,28 @@ class PygameRenderer:
         # owner avatar: colour reflects engagement
         eng = o["engagement"]
         face = (int(120 + 100 * (1 - eng)), int(80 + 120 * eng), 90)
-        pg.draw.circle(s, face, (x + 100, y + 220), 18)
+        pg.draw.circle(s, face, (x + 100, y + 214), 16)
         mood = "engaged" if eng > 0.6 else ("losing interest" if eng > 0.3 else "about to quit")
-        self._text(f"Owner: {mood}", (x + 100, y + 250), self.f_small, MUTED, center=True)
+        self._text(f"Owner: {mood}", (x + 100, y + 242), self.f_small, MUTED, center=True)
         # phone
         pg.draw.rect(s, INK, (x + 190, y + 150, 26, 46), border_radius=5)
         lit = (250, 210, 1) if snap["action"] not in (None, "WAIT") else (70, 70, 80)
         pg.draw.rect(s, lit, (x + 193, y + 155, 20, 34), border_radius=3)
+
+    def hold(self, message: str = "Episode finished - press any key or close the window to exit"):
+        """Keep the final frame on screen until the user closes it (for recording the demo)."""
+        if self.offscreen:
+            return
+        pg = self.pg
+        bar = pg.Rect(0, self.H - 26, self.W, 26)
+        pg.draw.rect(self.screen, (32, 36, 44), bar)
+        self._text(message, (self.W // 2, self.H - 13), self.f, (255, 255, 255), center=True)
+        pg.display.flip()
+        while True:
+            for event in pg.event.get():
+                if event.type in (pg.QUIT, pg.KEYDOWN, pg.MOUSEBUTTONDOWN):
+                    return
+            self.clock.tick(15)
 
     def close(self):
         try:
