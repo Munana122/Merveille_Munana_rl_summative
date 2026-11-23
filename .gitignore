@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# keep trained models and logs in git so the marker can replay without training

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1420; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e8ecf3; }
+  #hud { position: absolute; top: 16px; left: 16px; width: 360px; background: rgba(15,20,32,.82); border: 1px solid #2a3348; border-radius: 12px; padding: 14px 16px; }
+  #hud h1 { font-size: 17px; margin: 0 0 2px; }
+  #hud .sub { color: #8b96ab; font-size: 12px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 0; }
+  .bar { height: 7px; background: #263049; border-radius: 4px; margin: 2px 0 7px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 4px; transition: width .25s; }
+  #action { font-weight: 600; font-size: 15px; margin: 8px 0 4px; }
+  #msg { font-size: 12.5px; line-height: 1.4; color: #c9d2e3; min-height: 54px; }
+  #msg .rw { color: #7fd0f0; }
+  #events { position: absolute; top: 16px; right: 16px; width: 330px; max-height: 46vh; overflow: hidden; background: rgba(15,20,32,.82); border: 1px solid #2a3348; border-radius: 12px; padding: 12px 14px; font-size: 12px; }
+  #events div { margin: 2px 0; }
+  .bad { color: #ff7b72; } .good { color: #6fdc8c; }
+  #controls { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(15,20,32,.85); border: 1px solid #2a3348; border-radius: 12px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  button { background: #2b6cf6; color: white; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  button.ghost { background: #263049; }
+  input[type=range] { width: 260px; }
+  #legend { position: absolute; bottom: 18px; right: 16px; font-size: 12px; background: rgba(15,20,32,.82); border: 1px solid #2a3348; border-radius: 10px; padding: 8px 12px; }
+  #legend span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 5px 0 10px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <h1>TaxMate RL &mdash; 3D replay</h1>
+  <div class="sub" id="profile"></div>
+  <div class="row"><b id="week"></b><span id="ret"></span></div>
+  <div id="action"></div>
+  <div id="msg"></div>
+  <div id="bars"></div>
+  <div class="row"><span class="good" id="ontime"></span><span class="bad" id="fines"></span></div>
+</div>
+<div id="events"><b>Events</b><div id="evlist"></div></div>
+<div id="controls">
+  <button id="play">Pause</button>
+  <button class="ghost" id="prev">&#9664;</button>
+  <button class="ghost" id="next">&#9654;</button>
+  <input type="range" id="scrub" min="0" value="0">
+  <label>speed <select id="speed"><option value="1200">0.5x</option><option value="700" selected>1x</option><option value="300">2x</option></select></label>
+</div>
+<div id="legend">
+  <span style="background:#969ca8"></span>upcoming<span style="background:#4285f4"></span>open
+  <span style="background:#db4437"></span>late<span style="background:#34a853"></span>on time<span style="background:#f4a000"></span>filed late
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const DATA = __DATA__;
+const STATUS = { upcoming: 0x969ca8, open: 0x4285f4, late: 0xdb4437, filed_on_time: 0x34a853, filed_late: 0xf4a000 };
+const ACTION = { WAIT: 0x787882, DEADLINE_REMINDER: 0x4285f4, EXPLAIN_KINYARWANDA: 0x00a1de, EXPLAIN_ENGLISH: 0x7d5ac8,
+  RECORDS_NUDGE: 0xfad201, TAX_CALCULATOR: 0x20603d, FILING_WALKTHROUGH: 0x34a853, ESCALATE_ACCOUNTANT: 0xdb4437 };
+
+// ---------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1420);
+scene.fog = new THREE.Fog(0x0f1420, 60, 140);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
+camera.position.set(0, 34, 46);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2, 0);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x1a1f2b, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+sun.position.set(20, 40, 15); sun.castShadow = true; scene.add(sun);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x161d2c }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+// ---------- year ring: 52 week tiles
+const R = 26;
+const weekAngle = w => (w / 52) * Math.PI * 2 - Math.PI / 2;
+const dayAngle = d => (d / 365) * Math.PI * 2 - Math.PI / 2;
+const tiles = [];
+for (let w = 0; w < 52; w++) {
+  const a = weekAngle(w + 0.5);
+  const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.6), new THREE.MeshStandardMaterial({ color: 0x232c40 }));
+  t.position.set(Math.cos(a) * R, 0.15, Math.sin(a) * R);
+  t.rotation.y = -a; t.receiveShadow = true; scene.add(t); tiles.push(t);
+}
+// month labels
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function label(text, size = 1.4, color = "#8b96ab") {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 96;
+  const g = c.getContext("2d"); g.fillStyle = color; g.font = "bold 52px system-ui"; g.textAlign = "center"; g.fillText(text, 128, 64);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+  s.scale.set(size * 2.6, size, 1); return s;
+}
+MONTHS.forEach((m, i) => { const a = dayAngle(i * 30.4 + 15); const s = label(m); s.position.set(Math.cos(a) * (R + 5), 0.8, Math.sin(a) * (R + 5)); scene.add(s); });
+
+// ---------- obligation towers at their due date
+const lane = { CIT: 0, VAT: 1, PAYE: 2 };
+const towers = DATA[0].obligations.map(ob => {
+  const a = dayAngle(ob.due);
+  const r = R - 3.2 - lane[ob.kind] * 2.2;
+  const h = 1 + Math.max(0, Math.log10(ob.amount) - 4) * 1.6;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, h, 20), new THREE.MeshStandardMaterial({ color: STATUS.upcoming, emissive: 0x000000 }));
+  m.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r); m.castShadow = true; scene.add(m);
+  return m;
+});
+
+// ---------- the shop in the centre
+const shop = new THREE.Group();
+const body = new THREE.Mesh(new THREE.BoxGeometry(7, 4.5, 5), new THREE.MeshStandardMaterial({ color: 0xecdec8 }));
+body.position.y = 2.25; body.castShadow = true; shop.add(body);
+const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.6, 4), new THREE.MeshStandardMaterial({ color: 0x00a1de }));
+roof.position.y = 5.8; roof.rotation.y = Math.PI / 4; roof.castShadow = true; shop.add(roof);
+const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.6, 0.1), new THREE.MeshStandardMaterial({ color: 0x785a3c }));
+door.position.set(0, 1.3, 2.55); shop.add(door);
+const glowMat = new THREE.MeshStandardMaterial({ color: 0x34a853, emissive: 0x34a853, emissiveIntensity: 0.6 });
+const glow = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.18, 12, 64), glowMat);
+glow.rotation.x = Math.PI / 2; glow.position.y = 0.25; shop.add(glow);
+scene.add(shop);
+const shopLabel = label("BOUTIQUE", 1.1, "#fad201"); shopLabel.position.set(0, 8.2, 0); scene.add(shopLabel);
+
+// ---------- TaxMate agent orb + message pulse
+const agentMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x4285f4, emissiveIntensity: 1.2 });
+const agent = new THREE.Mesh(new THREE.SphereGeometry(0.9, 32, 16), agentMat);
+agent.castShadow = true; scene.add(agent);
+const pulse = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 48), new THREE.MeshBasicMaterial({ color: 0x4285f4, transparent: true, side: THREE.DoubleSide }));
+pulse.rotation.x = -Math.PI / 2; scene.add(pulse);
+// beam from agent to shop when a message is read
+const beamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+const beam = new THREE.Line(beamGeo, new THREE.LineBasicMaterial({ color: 0xfad201 }));
+scene.add(beam);
+
+// ---------- HUD
+const $ = id => document.getElementById(id);
+const scrub = $("scrub"); scrub.max = DATA.length - 1;
+let frame = 0, playing = true, last = 0, pulseT = 0;
+const agentTarget = new THREE.Vector3();
+
+function hexCss(h) { return "#" + h.toString(16).padStart(6, "0"); }
+function show(i) {
+  frame = Math.max(0, Math.min(DATA.length - 1, i)); scrub.value = frame;
+  const s = DATA[frame], o = s.owner;
+  $("profile").textContent = `Turnover ${(o.turnover / 1e6).toFixed(0)}M RWF · ${o.employees} staff · ${o.vat ? "VAT registered" : "no VAT"} · prefers ${o.lang_rw ? "Kinyarwanda" : "English"}`;
+  $("week").textContent = `Week ${s.week}/52 · ${s.date}`;
+  const ret = DATA.slice(0, frame + 1).reduce((a, d) => a + d.reward, 0);
+  $("ret").textContent = `return ${ret >= 0 ? "+" : ""}${ret.toFixed(1)}`;
+  const act = s.action || "START";
+  $("action").textContent = act.replaceAll("_", " ");
+  $("action").style.color = hexCss(ACTION[act] ?? 0xe8ecf3);
+  $("msg").innerHTML = s.message_en ? `${s.message_en}<br><span class="rw">${s.message_rw}</span><br><small>${s.read ? "✓✓ read" : "✓ delivered, not read"}</small>` : "<i>No message this week.</i>";
+  const bars = [["Tax literacy", o.literacy, "#00a1de"], ["Records complete", o.records, "#fad201"], ["Engagement", o.engagement, "#34a853"], ["Notification fatigue", o.fatigue, "#db4437"], ["Money set aside", o.cash, "#20603d"]];
+  $("bars").innerHTML = bars.map(([n, v, c]) => `<div class="row"><span>${n}</span><span>${v.toFixed(2)}</span></div><div class="bar"><div style="width:${(v * 100).toFixed(0)}%;background:${c}"></div></div>`).join("");
+  $("ontime").textContent = `on time ${s.on_time}/${s.obligations.length} · late ${s.late}`;
+  $("fines").textContent = `fines ${Math.round(s.fines_total).toLocaleString()} RWF`;
+  const ev = []; for (let k = frame; k >= 0 && ev.length < 14; k--) for (const e of DATA[k].events) ev.push([DATA[k].week, e]);
+  $("evlist").innerHTML = ev.slice(0, 14).map(([w, e]) => `<div class="${/MISSED|fine|churn|LATE/.test(e) ? "bad" : "good"}">w${String(w).padStart(2, "0")} ${e}</div>`).join("");
+  // 3D state
+  s.obligations.forEach((ob, k) => { towers[k].material.color.setHex(STATUS[ob.status]); towers[k].material.emissive.setHex(ob.status === "open" ? 0x16306a : 0x000000); });
+  tiles.forEach((t, w) => t.material.color.setHex(w < s.week ? 0x2f3a55 : (w === s.week ? 0x3a4a72 : 0x232c40)));
+  const a = weekAngle(Math.min(s.week, 51) + 0.5);
+  agentTarget.set(Math.cos(a) * (R + 1.8), 2.2, Math.sin(a) * (R + 1.8));
+  const ac = ACTION[act] ?? 0xffffff;
+  agentMat.emissive.setHex(ac); pulse.material.color.setHex(ac); pulseT = act === "WAIT" || act === "START" ? 1 : 0;
+  const e = o.engagement; glowMat.color.setRGB(1 - e, 0.35 + 0.6 * e, 0.3); glowMat.emissive.copy(glowMat.color);
+  beam.visible = !!s.read;
+}
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
+$("prev").onclick = () => { playing = false; $("play").textContent = "Play"; show(frame - 1); };
+$("next").onclick = () => { playing = false; $("play").textContent = "Play"; show(frame + 1); };
+scrub.oninput = () => show(+scrub.value);
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+show(0); agent.position.copy(agentTarget);
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (playing && t - last > +$("speed").value) { last = t; if (frame < DATA.length - 1) show(frame + 1); else playing = false; }
+  agent.position.lerp(agentTarget, 0.12);
+  agent.position.y = 2.2 + Math.sin(t / 300) * 0.25;
+  pulseT = Math.min(1, pulseT + 0.02);
+  pulse.position.set(agent.position.x, 0.4, agent.position.z);
+  pulse.scale.setScalar(1 + pulseT * 4); pulse.material.opacity = 1 - pulseT;
+  const pos = beam.geometry.attributes.position;
+  pos.setXYZ(0, agent.position.x, agent.position.y, agent.position.z); pos.setXYZ(1, 0, 4, 0); pos.needsUpdate = true;
+  shop.rotation.y = Math.sin(t / 4000) * 0.15;
+  controls.update(); renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

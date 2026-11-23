@@ -1,0 +1,31 @@
+[project]
+name = "taxmate-rl-summative"
+version = "1.0.0"
+description = "TaxMate: reinforcement-learning coach that helps Rwandan small businesses file taxes on time (DQN, REINFORCE, PPO, A2C with TorchRL)"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "gymnasium>=1.0",
+    "torch>=2.6",
+    "torchrl>=0.8,<0.11",
+    "tensordict>=0.8,<0.11",
+    "pygame>=2.5",
+    "matplotlib>=3.8",
+    "pandas>=2.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+# CPU-only PyTorch wheels on Linux/Windows keep `uv sync` small (no CUDA download).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
