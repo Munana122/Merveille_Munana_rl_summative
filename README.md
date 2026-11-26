@@ -9,8 +9,8 @@
 ## Quick start (uv only)
 
 ```bash
-git clone https://github.com/<your-username>/<student_name>_rl_summative.git
-cd <student_name>_rl_summative
+git clone https://github.com/Munana122/Merveille_Munana_rl_summative.git
+cd Merveille_Munana_rl_summative
 uv sync                      # creates .venv and installs everything from pyproject.toml / uv.lock
 uv run main.py               # plays the best trained agent: pygame GUI + verbose terminal + 3D replay
 ```
